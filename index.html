@@ -1,0 +1,142 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#153d35">
+<meta name="description" content="SmartMoney personal finance tracker">
+<link rel="manifest" href="manifest.json">
+<title>SmartMoney – Personal Finance</title>
+<style>
+:root{--g:#153d35;--g2:#246653;--bg:#f4f7f5;--tx:#17231f;--mu:#68766f;--ln:#e3eae5;--rd:#bd4949;--bl:#356f9b;--go:#f5b83d}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--tx);font:15px/1.4 system-ui,-apple-system,"Segoe UI",sans-serif;padding-bottom:78px}
+header{background:var(--g);color:#fff;padding:calc(10px + env(safe-area-inset-top)) 14px 12px;display:flex;justify-content:space-between;align-items:center;position:sticky;top:0;z-index:5}
+header b{font-size:20px}header b i{color:var(--go);font-style:normal}
+input,select,button{font:inherit;width:100%;padding:10px;border:1px solid #d7e0d9;border-radius:10px;background:#fff;color:var(--tx)}
+header input{width:auto;background:#1d5247;color:#fff;border-color:#2f6b5d}
+main{max-width:720px;margin:auto;padding:12px}
+.c{background:#fff;border:1px solid var(--ln);border-radius:14px;padding:14px;margin-bottom:12px}
+.g{display:grid;grid-template-columns:1fr 1fr;gap:10px}.g3{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.k{background:#fff;border:1px solid var(--ln);border-radius:14px;padding:12px;min-width:0}
+.k small{color:var(--mu);display:block;font-size:12px}.k b{font-size:19px;overflow-wrap:anywhere}
+.gr{color:var(--g2)}.rd{color:var(--rd)}.bl{color:var(--bl)}
+h3{margin:16px 0 8px;font-size:15px;color:var(--g)}h3:first-child{margin-top:4px}
+.f{display:grid;gap:8px}.f2{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.p{background:var(--g);color:#fff;border:0;font-weight:650}.s{background:#e7eee9;color:var(--g);border:0;font-weight:650;width:auto;padding:6px 12px}
+.x{background:#fae9e9;color:var(--rd);border:0;width:auto;padding:5px 10px;font-size:12px}
+.r{display:flex;justify-content:space-between;gap:8px;align-items:center;padding:8px 0;border-bottom:1px solid var(--ln)}.r:last-child{border:0}
+.r small,.n{color:var(--mu);font-size:12px}
+.bar{height:8px;background:#e9efeb;border-radius:6px;overflow:hidden;margin-top:5px}.bar i{display:block;height:100%;background:var(--g2)}
+.t{font-size:11px;padding:2px 8px;border-radius:10px;background:#e4f1ea;color:#1d5a46;white-space:nowrap}.t.w{background:#fff3d6;color:#8a5a00}.t.b{background:#fde3e3;color:#a32020}
+.al{background:#fff3d6;border-radius:12px;padding:10px 12px;margin-bottom:12px;font-size:13px}
+nav{position:fixed;bottom:0;left:0;right:0;background:#fff;border-top:1px solid var(--ln);display:flex;padding-bottom:env(safe-area-inset-bottom)}
+nav button{border:0;border-radius:0;background:none;color:var(--mu);padding:12px 0;font-size:12px}nav button.on{color:var(--g2);font-weight:700}
+table{width:100%;border-collapse:collapse;font-size:12px}td,th{padding:6px 4px;text-align:right;border-bottom:1px solid var(--ln)}th:first-child,td:first-child{text-align:left}
+</style>
+</head>
+<body>
+<header><b>Smart<i>Money</i></b><input type="month" id="mon" aria-label="Month"></header>
+<main id="v"></main>
+<nav id="nav"></nav>
+<script>
+"use strict";
+const $=s=>document.querySelector(s),E=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const INR=n=>'₹'+Math.round(+n||0).toLocaleString('en-IN'),DAY=864e5;
+const CATS={Income:['Salary','Business','Interest','Other Income'],Expense:['Rent','Groceries','Utilities','Mobile & Internet','Transport','Fuel','Dining Out','Shopping','Health','Education','Entertainment','Travel','Insurance','EMI Payment','Subscriptions','Other Expense'],Savings:['Mutual Funds / SIP','Fixed Deposit','Emergency Fund','Other Savings']};
+const KW=[['SALARY','Salary'],['RENT','Rent'],['ZOMATO','Dining Out'],['SWIGGY','Dining Out'],['BIGBASKET','Groceries'],['BLINKIT','Groceries'],['DMART','Groceries'],['AMAZON','Shopping'],['FLIPKART','Shopping'],['MYNTRA','Shopping'],['UBER','Transport'],['RAPIDO','Transport'],['PETROL','Fuel'],['HPCL','Fuel'],['BPCL','Fuel'],['NETFLIX','Subscriptions'],['SPOTIFY','Subscriptions'],['JIO','Mobile & Internet'],['AIRTEL','Mobile & Internet'],['ELECTRIC','Utilities'],['PHARM','Health'],['HOSPITAL','Health'],['INSURANCE','Insurance'],['SIP','Mutual Funds / SIP'],['EMI','EMI Payment'],['LOAN','EMI Payment'],['INTEREST','Interest']];
+const MODES=['UPI','Cash','Debit Card','Credit Card','Net Banking'],PAYS=['Cumulative','Monthly','Quarterly','Half-yearly','Yearly'];
+const typeOf=c=>Object.keys(CATS).find(t=>CATS[t].includes(c));
+const today=()=>{const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')};
+const uid=()=>crypto.randomUUID?crypto.randomUUID():'sm-'+Date.now()+Math.random().toString(16).slice(2);
+let R=[],idb,mon=today().slice(0,7),tab=0,q='';
+/* ---- IndexedDB (all records in one store, kind in field k) ---- */
+const open=()=>new Promise((ok,no)=>{const r=indexedDB.open('SmartMoneyDB',2);r.onupgradeneeded=()=>{if(!r.result.objectStoreNames.contains('r'))r.result.createObjectStore('r',{keyPath:'id'})};r.onsuccess=()=>ok(r.result);r.onerror=()=>no(r.error)});
+const run=(m,f)=>new Promise((ok,no)=>{const t=idb.transaction('r',m),rq=f(t.objectStore('r'));t.oncomplete=()=>ok(rq&&rq.result);t.onerror=t.onabort=()=>no(t.error)});
+const put=async o=>{o.id=o.id||uid();await run('readwrite',s=>s.put(o));R=R.filter(x=>x.id!==o.id);R.push(o)};
+const rm=async id=>{await run('readwrite',s=>s.delete(id));R=R.filter(x=>x.id!==id)};
+const of=k=>R.filter(x=>x.k===k),V=id=>$('#'+id).value;
+const sum=(t,c)=>of('tx').filter(x=>x.d.slice(0,7)===mon&&typeOf(x.c)===t&&(!c||x.c===c)).reduce((a,x)=>a+x.a,0);
+/* ---- calculations ---- */
+function loan(x){const r=x.r/1200,n=x.n,P=x.p,e=Math.round(r?P*r*Math.pow(1+r,n)/(Math.pow(1+r,n)-1):P/n),d0=new Date(x.d),w=new Date();
+  let k=(w.getFullYear()-d0.getFullYear())*12+w.getMonth()-d0.getMonth()+(w.getDate()>=d0.getDate()?1:0);k=Math.max(0,Math.min(n,k));
+  const bal=k>=n?0:r?P*Math.pow(1+r,k)-e*(Math.pow(1+r,k)-1)/r:P-e*k,nx=new Date(d0);nx.setMonth(d0.getMonth()+k);return{e,k,left:n-k,bal:Math.max(0,bal),nx}}
+function fd(x){const d0=new Date(x.d),w=new Date(),end=new Date(d0);end.setMonth(d0.getMonth()+x.n);const m={Monthly:1,Quarterly:3,'Half-yearly':6,Yearly:12}[x.pay]||0,cut=Math.min(end,w),y=Math.max(0,cut-d0)/(365*DAY);
+  const earned=m?x.p*x.r/100*y:x.p*(Math.pow(1+x.r/400,4*y)-1),mo=Math.max(0,(cut.getFullYear()-d0.getFullYear())*12+cut.getMonth()-d0.getMonth()-(cut.getDate()<d0.getDate()?1:0));
+  const paid=m?Math.floor(mo/m)*x.p*x.r/100*m/12:0,mat=m?x.p:x.p*Math.pow(1+x.r/400,4*x.n/12),days=Math.round((end-w)/DAY);
+  return{earned,paid,mat,tot:m?x.p*x.r/100*x.n/12:mat-x.p,days,end,m,run:days>0}}
+function od(x){const f=R.find(y=>y.id===x.fd),lim=f?f.p*x.pct/100:0,dr=of('odl').filter(l=>l.od===x.id).reduce((a,l)=>a+(l.t=='W'?l.a:-l.a),0);return{lim,dr,av:lim-dr,ut:lim?dr/lim:0,cost:Math.max(0,dr)*x.rate/1200}}
+const cardBal=x=>Math.max(0,x.td-(x.pd||0));
+const cardSt=x=>{const b=cardBal(x);return b<=0?['Paid','']:x.md>0&&(x.pd||0)>=x.md?['Minimum paid','w']:x.dd<today()?['Overdue','b']:['Payment due','']};
+function dues(){const o=[],n=new Date();n.setHours(0,0,0,0);const dd=d=>Math.round((new Date(d)-n)/DAY);
+  of('loan').forEach(x=>{const f=loan(x);if(f.left>0&&dd(f.nx)<=7)o.push([dd(f.nx),'EMI · '+x.nm+' '+INR(f.e)])});
+  of('card').forEach(x=>{if(cardBal(x)>0&&dd(x.dd)<=7)o.push([dd(x.dd),'Card · '+x.cd+' '+INR(cardBal(x))])});
+  of('fd').forEach(x=>{const f=fd(x);if(f.days>=0&&f.days<=30)o.push([f.days,'FD matures · '+x.nm])});return o.sort((a,b)=>a[0]-b[0])}
+const when=d=>d<0?`${-d} days overdue`:d==0?'today':`in ${d} days`;
+/* ---- views ---- */
+function home(){
+  const i=sum('Income'),e=sum('Expense'),s=sum('Savings'),rows=CATS.Expense.map(c=>[c,sum('Expense',c)]).filter(x=>x[1]).sort((a,b)=>b[1]-a[1]),mx=rows.length?rows[0][1]:1;
+  const L=of('loan').map(loan).filter(f=>f.left>0),cb=of('card').reduce((a,x)=>a+cardBal(x),0),fdv=of('fd').filter(x=>fd(x).run).reduce((a,x)=>a+x.p,0),dr=of('od').reduce((a,x)=>a+od(x).dr,0),dl=dues();
+  const over=CATS.Expense.filter(c=>{const b=(R.find(x=>x.id==='bud:'+c)||{}).a;return b&&sum('Expense',c)>b}).length;
+  return (dl.length?`<div class=al><b>Reminders</b><br>${dl.map(d=>`${E(d[1])} — ${when(d[0])}`).join('<br>')}</div>`:'')+
+  `<div class=g><div class=k><small>Income</small><b class=gr>${INR(i)}</b></div><div class=k><small>Expenses</small><b class=rd>${INR(e)}</b></div><div class=k><small>Savings</small><b class=bl>${INR(s)}</b></div><div class=k><small>Available balance</small><b>${INR(i-e-s)}</b></div>
+  <div class=k><small>Savings rate</small><b>${i?Math.round(s/i*100):0}%</b></div><div class=k><small>Monthly EMI</small><b>${INR(L.reduce((a,f)=>a+f.e,0))}</b></div>
+  <div class=k><small>Loan outstanding</small><b class=rd>${INR(L.reduce((a,f)=>a+f.bal,0))}</b></div><div class=k><small>Card dues</small><b class=rd>${INR(cb)}</b></div>
+  <div class=k><small>FD invested</small><b>${INR(fdv)}</b></div><div class=k><small>OD drawn</small><b>${INR(dr)}</b></div></div>
+  ${over?`<p><span class="t b">${over} categor${over>1?'ies':'y'} over budget</span></p>`:''}
+  <h3>Spending by category</h3><div class=c>${rows.map(([c,v])=>`<div style="margin:9px 0"><div class=r style="border:0;padding:0"><span>${E(c)}</span><b>${INR(v)}</b></div><div class=bar><i style="width:${v/mx*100}%"></i></div></div>`).join('')||'<span class=n>No expenses this month yet.</span>'}</div>
+  <p class=n>Balance = income − expenses − savings transfers. Credit-card purchases go in their category with mode Credit Card; track the card bill in Dues, not as an expense.</p>`}
+function add(){
+  const opt=Object.keys(CATS).map(t=>`<optgroup label=${t}>${CATS[t].map(c=>`<option>${E(c)}</option>`).join('')}</optgroup>`).join('');
+  const l=of('tx').filter(x=>x.d.slice(0,7)===mon&&(!q||(x.c+x.n+x.m).toLowerCase().includes(q))).sort((a,b)=>b.d.localeCompare(a.d));
+  return `<div class=c><div class=f><div class=f2><input type=date id=d value="${today()}"><input type=number id=a placeholder="Amount ₹" inputmode=decimal step=.01></div><select id=c>${opt}</select>
+  <div class=f2><select id=m>${MODES.map(m=>`<option>${m}</option>`).join('')}</select><input id=n placeholder="Note"></div><button class=p onclick="addTx()">Save transaction</button></div></div>
+  <div class=c><b>Import bank / UPI statement (CSV)</b><p class=n>Columns: Date, Narration, Debit, Credit. Categories are guessed from keywords; check them in the list below. Import each date range only once.</p><input type=file accept=".csv" onchange="csvIn(this)"></div>
+  <h3>${l.length} entries · ${mon}</h3><input placeholder="Search" value="${E(q)}" oninput="q=this.value.toLowerCase();render(1)" style="margin-bottom:8px"><div class=c>${l.map(x=>`<div class=r><div><b>${E(x.c)}</b> <small>${E(x.n)}</small><br><small>${x.d} · ${E(x.m)}</small></div><div style="text-align:right"><b class="${typeOf(x.c)=='Income'?'gr':typeOf(x.c)=='Savings'?'bl':'rd'}">${INR(x.a)}</b><br><button class=x onclick="del('${x.id}')">Delete</button></div></div>`).join('')||'<span class=n>Nothing yet.</span>'}</div>`}
+function budget(){
+  const B=id=>(R.find(x=>x.id==='bud:'+id)||{}).a||0;
+  return `<div class=c><b>Planned monthly income</b><input type=number value="${B('_inc')||''}" placeholder="₹" onchange="setB('_inc',this.value)"></div><h3>Budget per category</h3><div class=c>`+
+  CATS.Expense.map(c=>{const a=sum('Expense',c),p=B(c);return `<div style="margin:10px 0"><div class=r style="border:0;padding:0"><span>${E(c)}<br><small>Spent ${INR(a)} ${p&&a>p?'<span class="t b">over</span>':p&&a>=.9*p?'<span class="t w">near limit</span>':''}</small></span><input style="width:110px" type=number placeholder="Plan ₹" value="${p||''}" onchange="setB('${c.replace(/'/g,"\\'")}',this.value)"></div>${p?`<div class=bar><i style="width:${Math.min(100,a/p*100)}%;background:${a>p?'var(--rd)':'var(--g2)'}"></i></div>`:''}</div>`}).join('')+
+  `</div><p class=n>Unallocated plan: ${INR(B('_inc')-CATS.Expense.reduce((a,c)=>a+B(c),0))}</p>`}
+function duesV(){
+  return `<h3>Loans &amp; EMI</h3><div class=c><div class=f><input id=ln placeholder="Loan name"><div class=f2><input id=lp type=number placeholder="Loan amount ₹"><input id=lr type=number step=.01 placeholder="Interest % p.a."></div><div class=f2><input id=lm type=number placeholder="Tenure (months)"><input id=ld type=date title="First EMI date"></div><button class=p onclick="addLoan()">Add loan</button></div><p class=n>Use the date of the first EMI.</p></div>`+
+  of('loan').map(x=>{const f=loan(x);return `<div class=c><div class=r style="border:0"><b>${E(x.nm)}</b><button class=x onclick="del('${x.id}')">Delete</button></div><div class=g3><div><small class=n>EMI</small><br><b>${INR(f.e)}</b></div><div><small class=n>Outstanding</small><br><b class=rd>${INR(f.bal)}</b></div><div><small class=n>Paid/left</small><br><b>${f.k}/${f.left}</b></div></div><p class=n>Next due: ${f.left?f.nx.toLocaleDateString('en-IN'):'Closed'}</p><div class=bar><i style="width:${f.k/x.n*100}%"></i></div></div>`}).join('')+
+  `<h3>Credit-card statements</h3><div class=c><div class=f><input id=cn placeholder="Card name"><div class=f2><input id=cs type=date title="Statement date"><input id=cdd type=date title="Due date"></div><div class=f2><input id=ct type=number placeholder="Total due ₹"><input id=cm type=number placeholder="Minimum due ₹"></div><button class=p onclick="addCard()">Add statement</button></div></div>`+
+  of('card').sort((a,b)=>a.dd.localeCompare(b.dd)).map(x=>{const s=cardSt(x);return `<div class=c><div class=r style="border:0"><b>${E(x.cd)}</b><span class="t ${s[1]}">${s[0]}</span></div><p class=n>Due ${x.dd} · Total ${INR(x.td)} · Min ${INR(x.md||0)} · Paid ${INR(x.pd||0)}</p><div class=f2><button class=s onclick="payCard('${x.id}')">Record payment</button><button class=x onclick="del('${x.id}')">Delete</button></div></div>`}).join('')}
+function fdodV(){
+  const F=of('fd');
+  return `<h3>Fixed deposits</h3><div class=c><div class=f><input id=fn placeholder="FD name (e.g. SBI FD 1)"><div class=f2><input id=fp type=number placeholder="Principal ₹"><input id=fr type=number step=.01 placeholder="Rate % p.a."></div><div class=f2><input id=fd0 type=date title="Start date"><input id=fm type=number placeholder="Tenure (months)"></div><select id=fy>${PAYS.map(p=>`<option>${p}</option>`).join('')}</select><button class=p onclick="addFd()">Add FD</button></div></div>`+
+  F.map(x=>{const f=fd(x);return `<div class=c><div class=r style="border:0"><b>${E(x.nm)}</b><span class="t ${f.run?(f.days<=30?'w':''):'b'}">${f.run?(f.days<=30?'Maturing soon':'Active'):'Matured'}</span></div><div class=g3><div><small class=n>Principal</small><br><b>${INR(x.p)}</b></div><div><small class=n>Earned so far</small><br><b class=gr>${INR(f.earned)}</b></div><div><small class=n>Paid out</small><br><b>${INR(f.paid)}</b></div><div><small class=n>Maturity value</small><br><b>${INR(f.mat)}</b></div><div><small class=n>Total interest</small><br><b>${INR(f.tot)}</b></div><div><small class=n>Interest ÷ principal</small><br><b>${(f.tot/x.p*100).toFixed(1)}%</b></div></div><p class=n>${x.pay} · ${x.r}% · matures ${f.end.toLocaleDateString('en-IN')}</p><button class=x onclick="del('${x.id}')">Delete</button></div>`}).join('')+
+  `<h3>Overdraft (OD) against FD</h3><div class=c><div class=f><input id=on placeholder="OD name"><select id=of2>${F.map(x=>`<option value="${x.id}">${E(x.nm)}</option>`).join('')||'<option value="">Add an FD first</option>'}</select><div class=f2><input id=op type=number value=90 placeholder="Limit % of FD"><input id=orr type=number step=.01 placeholder="OD rate % p.a."></div><button class=p onclick="addOd()">Add OD</button></div><p class=n>Limit % depends on your bank; check its rule.</p></div>`+
+  of('od').map(x=>{const o=od(x);return `<div class=c><div class=r style="border:0"><b>${E(x.nm)}</b><button class=x onclick="del('${x.id}')">Delete</button></div><div class=g3><div><small class=n>Limit</small><br><b>${INR(o.lim)}</b></div><div><small class=n>Drawn</small><br><b class=rd>${INR(o.dr)}</b></div><div><small class=n>Available</small><br><b class=gr>${INR(o.av)}</b></div></div><p class=n>Utilisation ${Math.round(o.ut*100)}% · est. interest ${INR(o.cost)} / month</p><div class=f2><button class=s onclick="odl('${x.id}','W')">Withdraw</button><button class=s onclick="odl('${x.id}','R')">Repay</button></div></div>`}).join('')}
+function more(){
+  const yr=mon.slice(0,4),T=of('tx');let rows='',ti=0,te=0,ts=0;
+  for(let m=1;m<=12;m++){const p=yr+'-'+String(m).padStart(2,'0'),f=t=>T.filter(x=>x.d.slice(0,7)===p&&typeOf(x.c)===t).reduce((a,x)=>a+x.a,0),i=f('Income'),e=f('Expense'),s=f('Savings');ti+=i;te+=e;ts+=s;rows+=`<tr><td>${p.slice(5)}</td><td>${INR(i)}</td><td>${INR(e)}</td><td>${INR(s)}</td></tr>`}
+  return `<h3>${yr} summary</h3><div class=c><table><tr><th>Month</th><th>Income</th><th>Expenses</th><th>Savings</th></tr>${rows}<tr><th>Total</th><th>${INR(ti)}</th><th>${INR(te)}</th><th>${INR(ts)}</th></tr></table></div>
+  <h3>Backup &amp; restore</h3><div class=c><p class=n>Records are stored only in this browser on this device and are not encrypted. Clearing browser data or losing the phone can erase them. Export a backup regularly and keep it safe.</p><div class=f2><button class=p onclick="exp()">Download backup</button><button class=s onclick="$('#bk').click()">Restore backup</button></div><input id=bk type=file accept=".json" hidden onchange="imp(this)"><p class=n id=msg>${R.length} records stored on this device.</p></div>`}
+const TABS=[['Home',home],['Add',add],['Budget',budget],['Dues',duesV],['FD/OD',fdodV],['More',more]];
+function render(keep){const y=scrollY;$('#v').innerHTML=TABS[tab][1]();$('#nav').innerHTML=TABS.map((t,i)=>`<button class="${i==tab?'on':''}" style="flex:1" onclick="tab=${i};q='';render();scrollTo(0,0)">${t[0]}</button>`).join('');if(keep){scrollTo(0,y);const s=$('input[placeholder=Search]');if(s){s.focus();s.setSelectionRange(99,99)}}}
+/* ---- actions ---- */
+const bad=m=>{alert(m);return 1};
+async function addTx(){const a=+V('a');if(!a||a<=0||!V('d'))return bad('Enter a date and a valid amount');await put({k:'tx',d:V('d'),c:V('c'),a:Math.round(a*100)/100,m:V('m'),n:V('n').trim()});render()}
+async function del(id){if(confirm('Delete this entry? Only a backup can bring it back.')){await rm(id);render(1)}}
+async function setB(c,v){await put({id:'bud:'+c,k:'bud',a:+v||0});render(1)}
+async function addLoan(){const x={k:'loan',nm:V('ln').trim(),p:+V('lp'),r:+V('lr')||0,n:+V('lm'),d:V('ld')};if(!x.nm||!x.p||!x.n||!x.d)return bad('Fill name, amount, tenure and first EMI date');await put(x);render()}
+async function addCard(){const x={k:'card',cd:V('cn').trim(),sd:V('cs'),dd:V('cdd'),td:+V('ct'),md:+V('cm')||0,pd:0};if(!x.cd||!x.dd||!x.td)return bad('Fill card name, due date and total due');await put(x);render()}
+async function payCard(id){const x=R.find(y=>y.id===id),a=+prompt('Amount paid ₹');if(a>0){x.pd=(x.pd||0)+a;await put(x);render(1)}}
+async function addFd(){const x={k:'fd',nm:V('fn').trim(),p:+V('fp'),r:+V('fr'),d:V('fd0'),n:+V('fm'),pay:V('fy')};if(!x.nm||!x.p||!x.r||!x.d||!x.n)return bad('Fill every FD field');await put(x);render()}
+async function addOd(){const x={k:'od',nm:V('on').trim(),fd:V('of2'),pct:+V('op')||90,rate:+V('orr')||0};if(!x.nm||!x.fd)return bad('Enter a name and choose an FD');await put(x);render()}
+async function odl(id,t){const a=+prompt(t=='W'?'Amount withdrawn ₹':'Amount repaid ₹');if(a>0){await put({k:'odl',od:id,t,a,d:today()});render(1)}}
+const row=l=>{const o=[];let c='',q=false;for(const h of l){if(h=='"')q=!q;else if(h==','&&!q){o.push(c);c=''}else c+=h}o.push(c);return o};
+function pd(s){s=(s||'').trim();let m=s.match(/^(\d{1,2})[\/\-.](\d{1,2})[\/\-.](\d{2,4})$/);if(m)return(m[3].length==2?'20'+m[3]:m[3])+'-'+m[2].padStart(2,'0')+'-'+m[1].padStart(2,'0');m=s.match(/^\d{4}-\d{2}-\d{2}/);return m?m[0]:null}
+function csvIn(el){const f=el.files[0];if(!f)return;const rd=new FileReader();rd.onload=async()=>{let n=0,sk=0;for(const l of rd.result.split(/\r?\n/)){if(!l.trim())continue;const c=row(l),d=pd(c[0]),dr=parseFloat((c[2]||'').replace(/,/g,'')),cr=parseFloat((c[3]||'').replace(/,/g,''));if(!d||!(dr>0||cr>0)){sk++;continue}
+  const nar=(c[1]||'').toUpperCase(),h=KW.find(k=>nar.includes(k[0]));let cat=h?h[1]:cr>0?'Other Income':'Other Expense';if(cr>0&&typeOf(cat)!='Income')cat='Other Income';
+  await put({k:'tx',d,c:cat,a:cr>0?cr:dr,m:nar.includes('UPI')?'UPI':'Net Banking',n:(c[1]||'').slice(0,60)});n++}alert(n+' rows imported, '+sk+' skipped (e.g. header). Please check the categories.');render()};rd.readAsText(f)}
+function exp(){const a=document.createElement('a'),u=URL.createObjectURL(new Blob([JSON.stringify({app:'SmartMoney',formatVersion:2,exportedAt:new Date().toISOString(),records:R},null,1)],{type:'application/json'}));a.href=u;a.download='SmartMoney-Backup-'+today()+'.json';a.click();URL.revokeObjectURL(u);$('#msg').textContent='Backup downloaded ('+R.length+' records).'}
+function imp(el){const f=el.files[0];if(!f)return;f.text().then(async t=>{try{const b=JSON.parse(t);if(b.app!=='SmartMoney'||!Array.isArray(b.records)||!b.records.every(x=>x&&typeof x.id==='string'&&typeof x.k==='string'))throw 0;if(!confirm('Restore replaces ALL data currently on this device. Continue?'))return;await run('readwrite',s=>s.clear());R=[];for(const x of b.records)await put(x);alert('Restored '+R.length+' records');render()}catch(e){alert('That is not a valid SmartMoney backup file.')}})}
+$('#mon').value=mon;$('#mon').onchange=e=>{mon=e.target.value||mon;render()};
+(async()=>{try{idb=await open();R=await run('readonly',s=>s.getAll());render()}catch(e){$('#v').innerHTML='<div class=c>Local storage is unavailable in this browser. Please use Chrome and turn off private browsing.</div>'}
+if('serviceWorker' in navigator&&location.protocol.startsWith('http'))navigator.serviceWorker.register('./service-worker.js').catch(()=>{})})();
+</script>
+</body>
+</html>
