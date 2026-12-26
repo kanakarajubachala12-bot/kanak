@@ -1,7 +1,4 @@
-
-// SmartMoney Version 2 - Supabase configuration
-
-export const SUPABASE_URL = "YOUR_SUPABASE_PROJECT_URL";
+export const SUPABASE_URL = "https://bdrjjryntlffaphulupo.supabase.co";
 
 export const SUPABASE_PUBLISHABLE_KEY =
-  "YOUR_SUPABASE_PUBLISHABLE_KEY";
+  "sb_publishable_IwRcy3CV4XrMly7IwDvcRQ_6wCCu1Cp";
